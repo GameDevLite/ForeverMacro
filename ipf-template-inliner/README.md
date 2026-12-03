@@ -42,7 +42,7 @@ The response templates keep local schema references:
 - `401` uses `#/components/schemas/ipfSimpleError` and its own description/content; it does not receive the common response headers.
 - The other available error-response templates use `#/components/schemas/ipfBaseError` and include the four inline response headers shown in the photographs.
 
-The corresponding schema must already appear as a block-style definition under the input's `components.schemas`. Otherwise the script stops. It does not create schemas or convert external schema references. Checking that a schema key exists does not verify its content or equivalence with a library schema.
+The references are emitted even when the corresponding schema definitions are absent from the input. You may add `ipfBaseError` and `ipfSimpleError` manually under `components.schemas` afterward. The script does not check for their presence, create schemas, create a missing `components` section, or convert external schema references. Existing definitions are preserved. Add any missing definitions before running downstream validation or code generation that requires resolved references.
 
 Parameter templates preserve the visible differences: `clientId` becomes `name: client_id`, `clientSecret` becomes `name: client_secret`, and `AF-EndUserId` has no explicit `required` flag. The response-header `AF-EndUserId` template places the visible `x-amf-required: false` extension inside `schema`; confirm that location against the approved source definition during review.
 
@@ -86,6 +86,6 @@ Optional tests are supplied in `InlineIpfTemplatesTest.java`:
 java InlineIpfTemplatesTest.java
 ```
 
-Keep the test file beside the script so Java 25 can locate the source automatically. The 24 tests need no external libraries. They cover selection, templates, schema dependencies, unsupported versions/forms, missing templates, preservation of surrounding text, comments/newlines, repeated runs and file protection. They also cover repeated GET/POST methods across parameterized paths, quoted/unquoted path keys, and rejection of duplicate methods within the same path.
+Keep the test file beside the script so Java 25 can locate the source automatically. The 25 tests need no external libraries. They cover selection, templates, emitting schema references without adding missing definitions, unsupported versions/forms, missing templates, preservation of surrounding text, comments/newlines, repeated runs and file protection. They also cover repeated GET/POST methods across parameterized paths, quoted/unquoted path keys, and rejection of duplicate methods within the same path.
 
 The optional `examples` directory contains a synthetic input and the generated result. It demonstrates the supported format and is not a production library export.

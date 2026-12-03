@@ -183,7 +183,6 @@ public class InlineIpfTemplates {
         List<Frame> stack = new ArrayList<>();
         Map<String, Frame> fields = new HashMap<>();
         List<Site> sites = new ArrayList<>();
-        Set<String> schemas = new HashSet<>();
         int scalarIndent = -1;
         boolean versionSeen = false;
         boolean documentStarted = false;
@@ -235,7 +234,6 @@ public class InlineIpfTemplates {
                 Frame previous = fields.putIfAbsent(keyPath, new Frame(f.key, f.indent, f.value, i));
                 if (previous != null) throw error("Duplicate block mapping key '" + f.key + "' at line " + (i + 1));
             }
-            if (stack.size() == 2 && stack.get(0).key.equals("components") && stack.get(1).key.equals("schemas") && !f.sequence) schemas.add(f.key);
             if (f.key.equals("$ref")) {
                 if (!f.sequence && !stack.isEmpty() && stack.getLast().key.equals("parameters") && f.value.contains("ipf-api-common-oas"))
                     throw error("Put the parameter reference on the same line as the sequence dash (line " + (i + 1) + ").");
@@ -264,10 +262,8 @@ public class InlineIpfTemplates {
                 case "headers" -> header(site.name);
                 default -> response(site.name);
             };
-            if (site.kind.equals("responses")) {
-                String required = site.name.equals("401") ? "ipfSimpleError" : "ipfBaseError";
-                if (!schemas.contains(required)) throw error("Response " + site.name + " requires an existing block-style components.schemas." + required + "; no schemas are added automatically.");
-            }
+            // Emit schema references even when their definitions will be added
+            // manually later. This transformation never creates schemas.
             List<String> inserted = new ArrayList<>();
             if (!site.comment.isEmpty()) inserted.add(" ".repeat(site.indent) + site.comment);
             String[] block = template.split("\n");

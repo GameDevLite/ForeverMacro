@@ -55,9 +55,27 @@ public class InlineIpfTemplatesTest {
         test("unavailable response templates stop processing", () -> {
             for (String code : List.of("408", "409")) rejects(() -> InlineIpfTemplates.transform(api("      responses:\n" + response(code))), "no complete template");
         });
-        test("missing required local schemas stop processing", () -> {
-            rejects(() -> InlineIpfTemplates.transform(api("      responses:\n" + response("400")).replace("ipfBaseError:", "Other:")), "requires an existing");
-            rejects(() -> InlineIpfTemplates.transform(api("      responses:\n" + response("401")).replace("ipfSimpleError:", "Other:")), "requires an existing");
+        test("responses emit both schema refs without creating a components section", () -> {
+            String input = api("      responses:\n" + response("400") + response("401"));
+            input = input.substring(0, input.indexOf("components:\n"));
+            var result = InlineIpfTemplates.transform(input);
+            equal(result.changes().size(), 2);
+            require(result.text().contains("$ref: '#/components/schemas/ipfBaseError'"));
+            require(result.text().contains("$ref: '#/components/schemas/ipfSimpleError'"));
+            require(!result.text().contains("components:\n"));
+            require(!result.text().contains("ipfBaseError:"));
+            require(!result.text().contains("ipfSimpleError:"));
+            equal(InlineIpfTemplates.transform(result.text()).text(), result.text());
+        });
+        test("existing components remain unchanged when error schemas are absent", () -> {
+            String components = "components:\n  schemas:\n    Custom:\n      type: string\n";
+            String input = api("      responses:\n" + response("400") + response("401"));
+            input = input.substring(0, input.indexOf("components:\n")) + components;
+            var result = InlineIpfTemplates.transform(input);
+            equal(result.changes().size(), 2);
+            require(result.text().endsWith(components));
+            require(result.text().contains("$ref: '#/components/schemas/ipfBaseError'"));
+            require(result.text().contains("$ref: '#/components/schemas/ipfSimpleError'"));
         });
         test("unsupported selected library versions stop processing", () -> {
             rejects(() -> InlineIpfTemplates.transform(api("      parameters:\n" + parameter("clientId")).replace("/2.2.0/", "/9.9.9/")), "Unsupported library version");
