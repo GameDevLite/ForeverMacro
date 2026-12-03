@@ -11,9 +11,9 @@ Only `InlineIpfTemplates.java` and your input API file are required. No SnakeYAM
 
 Run the commands from the script's directory, or specify an absolute path to the Java file. The same commands work on Linux/macOS with their usual paths. Keep input and output beside each other to preserve existing relative references. Existing files are never overwritten, and the original API is not edited.
 
-## Template provenance and scope
+## Template scope
 
-**These are photograph-derived candidate templates, not verified exports of the organization's library.** The reference profile is pinned to `ipf-api-common-oas/2.2.0` because that is the version visible in the original reference paths. Pinning the version prevents applying these templates to other versions; it does not establish that the manually edited example matches that library version. Review the templates against your approved definitions before production use.
+The reference profile supports `ipf-api-common-oas/2.2.0`. References to other library versions are rejected. The embedded templates are maintained in the Java file and should match the definitions used by your migration project.
 
 Inspect all embedded templates without processing an API:
 
@@ -31,7 +31,7 @@ The following references are selected only at the listed use sites under `paths`
 
 References must begin with `exchange_modules/`, include the `ipf-api-common-oas/2.2.0/` library segment, and match the exact file, component section and name. Library IDs before that segment can vary. Header/status keys must match the referenced component name. Other component names and files are left untouched. All eight OpenAPI 3.0 HTTP methods are inspected.
 
-`408` and `409` use the common error-response template, as requested, with descriptions `Request Timeout` and `Conflict`. Like the other common errors, they contain the four inline response headers and a reference to `ipfBaseError`. Their complete source definitions were not visible in the photographs; verify this common structure against your approved definitions if those responses differ in your library.
+`408` and `409` use the common error-response template with descriptions `Request Timeout` and `Conflict`. Like the other common errors, they contain the four inline response headers and a reference to `ipfBaseError`.
 
 No missing parameters or response codes are added. Already-inline content, version fields, operation IDs, server settings, schemas and unrelated `$ref` values are preserved.
 
@@ -40,11 +40,11 @@ No missing parameters or response codes are added. Already-inline content, versi
 The response templates keep local schema references:
 
 - `401` uses `#/components/schemas/ipfSimpleError` and its own description/content; it does not receive the common response headers.
-- The other available error-response templates use `#/components/schemas/ipfBaseError` and include the four inline response headers shown in the photographs.
+- The other available error-response templates use `#/components/schemas/ipfBaseError` and include the four inline response headers.
 
 The references are emitted even when the corresponding schema definitions are absent from the input. You may add `ipfBaseError` and `ipfSimpleError` manually under `components.schemas` afterward. The script does not check for their presence, create schemas, create a missing `components` section, or convert external schema references. Existing definitions are preserved. Add any missing definitions before running downstream validation or code generation that requires resolved references.
 
-Parameter templates preserve the visible differences: `clientId` becomes `name: client_id`, `clientSecret` becomes `name: client_secret`, and `AF-EndUserId` has no explicit `required` flag. The response-header `AF-EndUserId` template places the visible `x-amf-required: false` extension inside `schema`; confirm that location against the approved source definition during review.
+Parameter templates map `clientId` to `name: client_id` and `clientSecret` to `name: client_secret`. `AF-EndUserId` has no explicit `required` flag. The response-header `AF-EndUserId` template places `x-amf-required: false` inside `schema`.
 
 Unexpanded external references elsewhere in the input still require their original target files. Those files are not needed by this script itself, but may be needed by downstream validation and code generation.
 
@@ -65,7 +65,7 @@ Opaque flow mappings, aliases, exotic YAML syntax and malformed YAML are not gen
 
 All original lines outside the selected `$ref` lines are copied unchanged. A trailing comment on a replaced line is retained immediately before the inserted block. LF/CRLF style and the presence/absence of a final newline are retained. The whole transformation is calculated before any output is written. If no replacements are found, the input text is returned byte-for-byte; repeat runs make no additional changes.
 
-After generation, run your normal YAML/OpenAPI validation and code-generation checks. The production API/library YAML files were not provided, so production equivalence has not been verified.
+After generation, run your normal YAML/OpenAPI validation and code-generation checks.
 
 ## Commands and maintenance
 

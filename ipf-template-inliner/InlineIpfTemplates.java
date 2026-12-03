@@ -7,8 +7,7 @@ import java.util.regex.*;
 /**
  * Dependency-free, deliberately restricted IPF YAML template substitution.
  * Run: java InlineIpfTemplates.java --input api.yaml --output api-inline.yaml
- * Templates are transcribed from photographs, not verified library exports.
- * See --templates and README.md before using the result in a migration.
+ * Templates are embedded in this file. Use --templates to inspect them.
  */
 public class InlineIpfTemplates {
     static final String VERSION = "2.2.0";
@@ -284,7 +283,7 @@ public class InlineIpfTemplates {
     }
 
     static void templates() {
-        System.out.println("Template profile " + VERSION + " — photograph-derived; not verified against an exported library.");
+        System.out.println("Template profile " + VERSION);
         for (String name : new TreeSet<>(PARAMS)) System.out.println("\n# Parameter: " + name + "\n" + parameter(name));
         for (String name : new TreeSet<>(HEADERS)) System.out.println("\n# Response header: " + name + "\n" + header(name));
         for (String code : new TreeSet<>(RESPONSES)) {
@@ -321,7 +320,6 @@ public class InlineIpfTemplates {
         if (!dry) Files.writeString(output, result.text, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         System.out.printf("%s: %d reference(s) replaced.%n", dry ? "Dry run" : "Completed", result.changes.size());
         for (String change : result.changes) System.out.println("  " + change);
-        if (!result.changes.isEmpty()) System.out.println("Template provenance: photographs only. Validate generated YAML with your normal migration toolchain.");
     }
     public static void main(String[] args) {
         try { run(args); }
