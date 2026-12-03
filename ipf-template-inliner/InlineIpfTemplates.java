@@ -123,10 +123,12 @@ public class InlineIpfTemplates {
             int end = quotedEnd(body, 0);
             if (end + 1 < body.length() && body.charAt(end + 1) == ':') colon = end + 1;
         } else {
+            // Flow collections start with a delimiter. Braces later in a plain
+            // key are valid, for example the OpenAPI path /cases/{id}.
+            if (body.startsWith("{") || body.startsWith("[") || body.startsWith("? ")) return null;
             for (int i = 0; i < body.length(); i++) {
                 char ch = body.charAt(i);
                 if (ch == ':' && (i + 1 == body.length() || Character.isWhitespace(body.charAt(i + 1)))) { colon = i; break; }
-                if (ch == '{' || ch == '[' || ch == '?') return null;
             }
         }
         if (colon < 0) return null;

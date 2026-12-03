@@ -57,7 +57,7 @@ parameters:
   - $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-headers.yaml#/components/parameters/clientId
 ```
 
-The parameter reference must share a line with its sequence dash. For headers and responses, `$ref` must be the only field under its containing key. Relevant structural ancestors must be block mappings. Ordinary quoted keys/reference values, inline comments, indentless parameter sequences and block-scalar descriptions are supported.
+The parameter reference must share a line with its sequence dash. For headers and responses, `$ref` must be the only field under its containing key. Relevant structural ancestors must be block mappings. Ordinary quoted keys/reference values, inline comments, indentless parameter sequences and block-scalar descriptions are supported. Quoted and unquoted parameterized paths such as `/cases/{id}` are supported. Each path can define its own HTTP methods; repeated method names across different paths are allowed, while duplicate method keys within one path are rejected.
 
 The script refuses detected selected flow-style references, selected sibling fields, mismatched header/status identities, unknown selected library versions, unsupported path forms, duplicate block mapping keys, tabs in indentation, YAML directives and multiple YAML documents. Anchored structures under `paths` are refused. Escaped double-quoted structural keys/reference tokens are outside the supported subset.
 
@@ -86,6 +86,6 @@ Optional tests are supplied in `InlineIpfTemplatesTest.java`:
 java InlineIpfTemplatesTest.java
 ```
 
-Keep the test file beside the script so Java 25 can locate the source automatically. The 21 tests need no external libraries. They cover selection, templates, schema dependencies, unsupported versions/forms, missing templates, preservation of surrounding text, comments/newlines, repeated runs and file protection.
+Keep the test file beside the script so Java 25 can locate the source automatically. The 24 tests need no external libraries. They cover selection, templates, schema dependencies, unsupported versions/forms, missing templates, preservation of surrounding text, comments/newlines, repeated runs and file protection. They also cover repeated GET/POST methods across parameterized paths, quoted/unquoted path keys, and rejection of duplicate methods within the same path.
 
 The optional `examples` directory contains a synthetic input and the generated result. It demonstrates the supported format and is not a production library export.

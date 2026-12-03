@@ -96,6 +96,28 @@ public class InlineIpfTemplatesTest {
             for (String method : InlineIpfTemplates.METHODS) input += "    " + method + ":\n      parameters:\n" + parameter("clientId");
             equal(InlineIpfTemplates.transform(input).changes().size(), 8);
         });
+        test("repeated methods under different parameterized paths remain separate", () -> {
+            String input = "openapi: 3.0.3\npaths:\n";
+            for (String route : List.of("/cases/{id}", "/cases/{id}/results", "/users/{userId}/cases/{caseId}")) {
+                input += "  " + route + ":\n";
+                for (String method : List.of("get", "post")) input += "    " + method + ":\n      parameters:\n" + parameter("clientId");
+            }
+            var result = InlineIpfTemplates.transform(input);
+            equal(result.changes().size(), 6);
+            for (String route : List.of("/cases/{id}", "/cases/{id}/results", "/users/{userId}/cases/{caseId}"))
+                require(result.text().contains("  " + route + ":\n    get:\n"));
+            equal(InlineIpfTemplates.transform(result.text()).text(), result.text());
+        });
+        test("quoted and unquoted parameterized path keys both work", () -> {
+            String input = "openapi: 3.0.3\npaths:\n";
+            for (String route : List.of("/plain/{id}", "'/single/{id}'", "\"/double/{id}\""))
+                input += "  " + route + ":\n    get:\n      parameters:\n" + parameter("clientId");
+            equal(InlineIpfTemplates.transform(input).changes().size(), 3);
+        });
+        test("duplicate methods within the same parameterized path are still rejected", () -> {
+            String input = "openapi: 3.0.3\npaths:\n  /cases/{id}:\n    get:\n      responses: {}\n    get:\n      responses: {}\n";
+            rejects(() -> InlineIpfTemplates.transform(input), "Duplicate block mapping key 'get'");
+        });
         test("quoted ref keys, quoted values and trailing comments are supported", () -> {
             String input = api("      parameters:\n        - '$ref': '" + BASE + "ipf-headers.yaml#/components/parameters/clientId' # preserve me\n");
             var result = InlineIpfTemplates.transform(input);
