@@ -17,10 +17,18 @@ public class InlineIpfTemplates {
     static final Set<String> HEADERS = Set.of("AF-TrackingId", "AF-SystemId", "AF-EndUserId", "AF-ResponseTime");
     static final Set<String> RESPONSES = Set.of("400", "401", "404", "405", "406", "408", "409", "415", "429", "500", "502", "504");
     static final Pattern REFERENCE = Pattern.compile("^exchange_modules/(?:[^/#]+/)*ipf-api-common-oas/([^/#]+)/([^/#]+)#/components/(parameters|headers|responses)/([^/#]+)$");
-    static final Map<String, String> TITLES = Map.of(
-        "400", "Bad Request", "404", "Not Found", "405", "Method Not Allowed",
-        "406", "Not Acceptable", "415", "Unsupported Media Type", "429", "Too Many Requests",
-        "500", "Internal Server Error", "502", "Bad Gateway", "504", "Gateway Timeout");
+    static final Map<String, String> TITLES = Map.ofEntries(
+        Map.entry("400", "Bad Request"),
+        Map.entry("404", "Not Found"),
+        Map.entry("405", "Method Not Allowed"),
+        Map.entry("406", "Not Acceptable"),
+        Map.entry("408", "Request Timeout"),
+        Map.entry("409", "Conflict"),
+        Map.entry("415", "Unsupported Media Type"),
+        Map.entry("429", "Too Many Requests"),
+        Map.entry("500", "Internal Server Error"),
+        Map.entry("502", "Bad Gateway"),
+        Map.entry("504", "Gateway Timeout"));
     static final String END_USER = "Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.";
 
     record Field(String key, String value, String comment, boolean sequence, int indent) {}
@@ -53,8 +61,6 @@ public class InlineIpfTemplates {
         };
     }
     static String response(String code) {
-        if (code.equals("408") || code.equals("409"))
-            throw error("Response " + code + " has no complete template in the supplied photographs. Add a verified template before processing this reference.");
         if (code.equals("401")) return """
             description: If client ID or secret is missing or the wrong combination of client ID or secret is given
             content:
@@ -282,8 +288,7 @@ public class InlineIpfTemplates {
         for (String name : new TreeSet<>(PARAMS)) System.out.println("\n# Parameter: " + name + "\n" + parameter(name));
         for (String name : new TreeSet<>(HEADERS)) System.out.println("\n# Response header: " + name + "\n" + header(name));
         for (String code : new TreeSet<>(RESPONSES)) {
-            if (code.equals("408") || code.equals("409")) System.out.println("\n# Response " + code + ": unavailable; processing will stop.");
-            else System.out.println("\n# Response: " + code + "\n" + response(code));
+            System.out.println("\n# Response: " + code + "\n" + response(code));
         }
     }
     static void usage() {

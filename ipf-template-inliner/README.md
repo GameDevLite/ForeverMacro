@@ -31,7 +31,7 @@ The following references are selected only at the listed use sites under `paths`
 
 References must begin with `exchange_modules/`, include the `ipf-api-common-oas/2.2.0/` library segment, and match the exact file, component section and name. Library IDs before that segment can vary. Header/status keys must match the referenced component name. Other component names and files are left untouched. All eight OpenAPI 3.0 HTTP methods are inspected.
 
-**Complete templates for `408` and `409` were not visible in the supplied photographs. If either is selected, the script stops before creating output.** A verified template must be added to `response()` before those references can be processed. No definitions are guessed from HTTP status codes.
+`408` and `409` use the common error-response template, as requested, with descriptions `Request Timeout` and `Conflict`. Like the other common errors, they contain the four inline response headers and a reference to `ipfBaseError`. Their complete source definitions were not visible in the photographs; verify this common structure against your approved definitions if those responses differ in your library.
 
 No missing parameters or response codes are added. Already-inline content, version fields, operation IDs, server settings, schemas and unrelated `$ref` values are preserved.
 
@@ -78,7 +78,7 @@ java InlineIpfTemplates.java --input api.yaml --output api-inline.yaml
 
 `--dry-run` prints the number and original line locations of selected replacements and writes no files. Exit code `0` means success, including no matches; `1` means failure. There is no separate report-file option in this version.
 
-The allowlists, profile version and templates live near the top of the Java file. `parameter()`, `header()` and `response()` define the inserted blocks. Update them only from an approved source definition, and keep the profile version aligned with that source. This version supports one profile; changing the version constant alone does not update the template contents.
+The allowlists, profile version and templates live near the top of the Java file. `parameter()`, `header()` and `response()` define the inserted blocks. `TITLES` uses `Map.ofEntries(Map.entry("code", "description"), ...)`, which supports more than ten entries. For a new common error response, add its code to `RESPONSES` and its description to `TITLES`. Responses that need a different structure require a separate case in `response()`, like `401`. Update templates from an approved source definition, and keep the profile version aligned with that source. This version supports one profile; changing the version constant alone does not update the template contents.
 
 Optional tests are supplied in `InlineIpfTemplatesTest.java`:
 
@@ -86,6 +86,6 @@ Optional tests are supplied in `InlineIpfTemplatesTest.java`:
 java InlineIpfTemplatesTest.java
 ```
 
-Keep the test file beside the script so Java 25 can locate the source automatically. The 25 tests need no external libraries. They cover selection, templates, emitting schema references without adding missing definitions, unsupported versions/forms, missing templates, preservation of surrounding text, comments/newlines, repeated runs and file protection. They also cover repeated GET/POST methods across parameterized paths, quoted/unquoted path keys, and rejection of duplicate methods within the same path.
+Keep the test file beside the script so Java 25 can locate the source automatically. The 25 tests need no external libraries. They cover all twelve allowed response codes (including `408` and `409`), template listing, emitting schema references without adding missing definitions, unsupported versions/forms, preservation of surrounding text, comments/newlines, repeated runs and file protection. They also cover repeated GET/POST methods across parameterized paths, quoted/unquoted path keys, and rejection of duplicate methods within the same path.
 
 The optional `examples` directory contains a synthetic input and the generated result. It demonstrates the supported format and is not a production library export.

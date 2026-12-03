@@ -41,19 +41,36 @@ public class InlineIpfTemplatesTest {
             require(r.text().contains("type: integer"));
             require(r.text().contains("schema:\n                type: string\n                x-amf-required: false"));
         });
-        test("ten available responses expand while retaining their distinct error schemas", () -> {
+        test("all twelve responses expand while retaining their distinct error schemas", () -> {
             String body = "      responses:\n";
-            for (String code : List.of("400", "401", "404", "405", "406", "415", "429", "500", "502", "504")) body += response(code);
+            for (String code : List.of("400", "401", "404", "405", "406", "408", "409", "415", "429", "500", "502", "504")) body += response(code);
             var r = InlineIpfTemplates.transform(api(body));
-            equal(r.changes().size(), 10);
+            equal(r.changes().size(), 12);
             require(r.text().contains("description: Gateway Timeout"));
             require(r.text().contains("description: Too Many Requests"));
+            String timeout = r.text().substring(r.text().indexOf("'408':"), r.text().indexOf("'409':"));
+            String conflict = r.text().substring(r.text().indexOf("'409':"), r.text().indexOf("'415':"));
+            require(timeout.contains("description: Request Timeout"));
+            require(conflict.contains("description: Conflict"));
+            for (String block : List.of(timeout, conflict)) {
+                require(block.contains("$ref: '#/components/schemas/ipfBaseError'"));
+                require(block.contains("AF-ResponseTime:"));
+            }
             String unauthorized = r.text().substring(r.text().indexOf("'401':"), r.text().indexOf("'404':"));
             require(unauthorized.contains("ipfSimpleError"));
             require(!unauthorized.contains("headers:"));
         });
-        test("unavailable response templates stop processing", () -> {
-            for (String code : List.of("408", "409")) rejects(() -> InlineIpfTemplates.transform(api("      responses:\n" + response(code))), "no complete template");
+        test("template listing includes 408 and 409 without unavailable markers", () -> {
+            var bytes = new ByteArrayOutputStream();
+            PrintStream original = System.out;
+            try (var capture = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
+                System.setOut(capture);
+                InlineIpfTemplates.run(new String[]{"--templates"});
+            } finally { System.setOut(original); }
+            String listing = bytes.toString(StandardCharsets.UTF_8);
+            require(listing.contains("# Response: 408\ndescription: Request Timeout"));
+            require(listing.contains("# Response: 409\ndescription: Conflict"));
+            require(!listing.contains("unavailable"));
         });
         test("responses emit both schema refs without creating a components section", () -> {
             String input = api("      responses:\n" + response("400") + response("401"));
@@ -192,8 +209,8 @@ public class InlineIpfTemplatesTest {
                 rejects(() -> InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--output", output.toString()}), "already exists");
                 rejects(() -> InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--output", input.toString()}), "different files");
                 Path failure = dir.resolve("failure.yaml");
-                Files.writeString(input, api("      responses:\n" + response("408")));
-                rejects(() -> InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--output", failure.toString()}), "no complete template");
+                Files.writeString(input, api("      responses:\n" + response("408")).replace("/2.2.0/", "/9.9.9/"));
+                rejects(() -> InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--output", failure.toString()}), "Unsupported library version");
                 require(!Files.exists(failure));
             } finally {
                 Path temp = Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath().normalize();
