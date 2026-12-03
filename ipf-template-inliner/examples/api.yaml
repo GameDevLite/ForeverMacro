@@ -1,0 +1,55 @@
+# Synthetic input. Inline schema definitions below are placeholders.
+openapi: 3.0.1
+info:
+  title: Template inliner example
+  version: v1
+paths:
+  /example:
+    get:
+      operationId: getExample
+      parameters:
+        - $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-headers.yaml#/components/parameters/clientId
+        - $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-headers.yaml#/components/parameters/clientSecret
+        - $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-headers.yaml#/components/parameters/AF-TrackingId
+        - $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-headers.yaml#/components/parameters/AF-SystemId
+        - $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-headers.yaml#/components/parameters/AF-EndUserId
+      responses:
+        '200':
+          description: Success
+          headers:
+            AF-TrackingId:
+              $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response-headers.yaml#/components/headers/AF-TrackingId
+            AF-SystemId:
+              $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response-headers.yaml#/components/headers/AF-SystemId
+            AF-EndUserId:
+              $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response-headers.yaml#/components/headers/AF-EndUserId
+            AF-ResponseTime:
+              $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response-headers.yaml#/components/headers/AF-ResponseTime
+        '400':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/400
+        '401':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/401
+        '404':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/404
+        '405':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/405
+        '406':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/406
+        '415':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/415
+        '429':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/429
+        '500':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/500
+        '502':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/502
+        '504':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/504
+components:
+  schemas:
+    ipfBaseError:
+      type: object
+      description: Placeholder for the approved error schema.
+    ipfSimpleError:
+      type: object
+      description: Placeholder for the approved simple error schema.
