@@ -1,4 +1,4 @@
-# Synthetic input. Inline schema definitions below are placeholders.
+# Example input for localization of shared IPF components.
 openapi: 3.0.1
 info:
   title: Template inliner example
@@ -8,283 +8,334 @@ paths:
     get:
       operationId: getExample
       parameters:
-        - name: client_id
-          in: header
-          description: The client ID identifying the calling client. Used for analytics and authentication.
-          required: true
-          schema:
-            type: string
-        - name: client_secret
-          in: header
-          description: The client secret authenticating that the calling client is whom it say it is.
-          required: true
-          schema:
-            type: string
-        - name: AF-TrackingId
-          in: header
-          description: Used to track a request between systems. Must be created by the originating system and forwarded by all parties. The format is a GUID.
-          required: true
-          schema:
-            type: string
-        - name: AF-SystemId
-          in: header
-          description: Unique identifier for the initiating requestor. Persists through the entire transaction.
-          required: true
-          schema:
-            type: string
-        - name: AF-EndUserId
-          in: header
-          description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-          schema:
-            type: string
+        - $ref: '#/components/parameters/clientId'
+        - $ref: '#/components/parameters/clientSecret'
+        - $ref: '#/components/parameters/AF-TrackingId'
+        - $ref: '#/components/parameters/AF-SystemId'
+        - $ref: '#/components/parameters/AF-EndUserId'
       responses:
         '200':
           description: Success
           headers:
             AF-TrackingId:
-              schema:
-                type: string
+              $ref: '#/components/headers/AF-TrackingId'
             AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
+              $ref: '#/components/headers/AF-SystemId'
             AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
+              $ref: '#/components/headers/AF-EndUserId'
             AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
+              $ref: '#/components/headers/AF-ResponseTime'
         '400':
-          description: Bad Request
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfBadRequest'
         '401':
-          description: If client ID or secret is missing or the wrong combination of client ID or secret is given
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfSimpleError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfUnauthorized'
         '404':
-          description: Not Found
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfNotFound'
         '405':
-          description: Method Not Allowed
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfMethodNotAllowed'
         '406':
-          description: Not Acceptable
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfNotAcceptable'
+        '408':
+          $ref: '#/components/responses/ipfRequestTimeout'
+        '409':
+          $ref: '#/components/responses/ipfConflict'
         '415':
-          description: Unsupported Media Type
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfUnsupportedMediaType'
         '429':
-          description: Too Many Requests
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfTooManyRequests'
         '500':
-          description: Internal Server Error
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfInternalServerError'
         '502':
-          description: Bad Gateway
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfBadGateway'
         '504':
-          description: Gateway Timeout
-          headers:
-            AF-TrackingId:
-              schema:
-                type: string
-            AF-ResponseTime:
-              description: The time it took for the system to process the request in milliseconds.
-              schema:
-                type: integer
-            AF-SystemId:
-              description: Unique identifier for the responding system.
-              schema:
-                type: string
-            AF-EndUserId:
-              description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
-              schema:
-                type: string
-                x-amf-required: false
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ipfBaseError'
-          x-amf-mediaType: application/json
+          $ref: '#/components/responses/ipfGatewayTimeout'
+
 components:
   schemas:
     ipfBaseError:
+      required:
+        - message
       type: object
-      description: Placeholder for the approved error schema.
+      properties:
+        error_id:
+          type: string
+          description: Identifies the request that this response belongs to. This should be the same id as the one sent in the AF-TrackingId header.
+        message:
+          type: string
+          description: A message describing the error in a way that is usable for the caller and provide help on how they should solve it.
+        cause:
+          type: object
+          properties:
+            system:
+              type: string
+              description: Name or identity of the system or component where the error occured.
+            code:
+              type: string
+              description: Optional error or status code from the original system.
+            message:
+              type: string
+              description: The original error message from the original system.
+            error:
+              type: object
+              description: The original error from the original system. This field is intended to be used as an extension point and can contain any JSON type
+          description: Optional information about the cause of the error. This can be information from the backend system.
+      description: A base definition for error messages on the IPF platform. All APIs SHOULD conform to this definition. This definition can be extended if needed, either by subclassing and adding extra fields/structures or by adding additional information in the cause.error field.
+      example:
+        error_id: Same value as AF-TrackingId
+        message: General error message describing the problem.
+        cause:
+          system: System that generated the error
+          code: Error code from the original system
+          message: Error text from the original system
+          error:
+            example: Original error details
     ipfSimpleError:
+      required:
+        - description
+        - error
       type: object
-      description: Placeholder for the approved simple error schema.
+      properties:
+        error:
+          type: string
+        description:
+          type: string
+      description: This is used by client_id enforcement policy
+      example:
+        error: missing_client_secret
+        description: client_secret is missing
+  parameters:
+    clientId:
+      name: client_id
+      in: header
+      description: The client ID identifying the calling client. Used for analytics and authentication.
+      required: true
+      schema:
+        type: string
+    clientSecret:
+      name: client_secret
+      in: header
+      description: The client secret authenticating that the calling client is whom it say it is.
+      required: true
+      schema:
+        type: string
+    AF-TrackingId:
+      name: AF-TrackingId
+      in: header
+      description: Used to track a request between systems. Must be created by the originating system and forwarded by all parties. The format is a GUID.
+      required: true
+      schema:
+        type: string
+    AF-SystemId:
+      name: AF-SystemId
+      in: header
+      description: Unique identifier for the initiating requestor. Persists through the entire transaction.
+      required: true
+      schema:
+        type: string
+    AF-EndUserId:
+      name: AF-EndUserId
+      in: header
+      description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
+      schema:
+        type: string
+  headers:
+    AF-TrackingId:
+      schema:
+        type: string
+    AF-SystemId:
+      description: Unique identifier for the responding system.
+      schema:
+        type: string
+    AF-EndUserId:
+      description: Identifies the calling enduser as authenticated by the calling system. Should only be used for tracing not authorization.
+      schema:
+        type: string
+        x-amf-required: false
+    AF-ResponseTime:
+      description: The time it took for the system to process the request in milliseconds.
+      schema:
+        type: integer
+  responses:
+    ipfBadRequest:
+      description: Bad Request
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfUnauthorized:
+      description: If client ID or secret is missing or the wrong combination of client ID or secret is given
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfSimpleError'
+      x-amf-mediaType: application/json
+    ipfNotFound:
+      description: Not Found
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfMethodNotAllowed:
+      description: Method Not Allowed
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfNotAcceptable:
+      description: Not Acceptable
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfRequestTimeout:
+      description: Request Timeout
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfConflict:
+      description: Conflict
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfUnsupportedMediaType:
+      description: Unsupported Media Type
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfTooManyRequests:
+      description: Too Many Requests
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfInternalServerError:
+      description: Internal Server Error
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfBadGateway:
+      description: Bad Gateway
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json
+    ipfGatewayTimeout:
+      description: Gateway Timeout
+      headers:
+        AF-TrackingId:
+          $ref: '#/components/headers/AF-TrackingId'
+        AF-ResponseTime:
+          $ref: '#/components/headers/AF-ResponseTime'
+        AF-SystemId:
+          $ref: '#/components/headers/AF-SystemId'
+        AF-EndUserId:
+          $ref: '#/components/headers/AF-EndUserId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ipfBaseError'
+      x-amf-mediaType: application/json

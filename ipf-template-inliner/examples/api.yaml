@@ -1,4 +1,4 @@
-# Synthetic input. Inline schema definitions below are placeholders.
+# Example input for localization of shared IPF components.
 openapi: 3.0.1
 info:
   title: Template inliner example
@@ -35,6 +35,10 @@ paths:
           $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/405
         '406':
           $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/406
+        '408':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/408
+        '409':
+          $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/409
         '415':
           $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/415
         '429':
@@ -45,11 +49,3 @@ paths:
           $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/502
         '504':
           $ref: exchange_modules/example/ipf-api-common-oas/2.2.0/ipf-response.yaml#/components/responses/504
-components:
-  schemas:
-    ipfBaseError:
-      type: object
-      description: Placeholder for the approved error schema.
-    ipfSimpleError:
-      type: object
-      description: Placeholder for the approved simple error schema.

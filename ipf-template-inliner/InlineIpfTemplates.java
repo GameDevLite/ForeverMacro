@@ -71,10 +71,186 @@ public class InlineIpfTemplates {
         StringBuilder text = new StringBuilder("description: " + TITLES.get(code) + "\nheaders:\n");
         for (String name : List.of("AF-TrackingId", "AF-ResponseTime", "AF-SystemId", "AF-EndUserId")) {
             text.append("  ").append(name).append(":\n");
-            for (String line : header(name).split("\n")) text.append("    ").append(line).append('\n');
+            text.append("    $ref: '#/components/headers/").append(name).append("'\n");
         }
         return text + "content:\n  application/json:\n    schema:\n      $ref: '#/components/schemas/ipfBaseError'\nx-amf-mediaType: application/json";
     }
+
+    static String responseName(String code) {
+        return switch (code) {
+            case "401" -> "ipfUnauthorized";
+            default -> "ipf" + Arrays.stream(TITLES.get(code).split(" ")).reduce("", String::concat);
+        };
+    }
+    static String schema(String name) {
+        return switch (name) {
+            case "ipfSimpleError" -> """
+                required:
+                  - description
+                  - error
+                type: object
+                properties:
+                  error:
+                    type: string
+                  description:
+                    type: string
+                description: This is used by client_id enforcement policy
+                example:
+                  error: missing_client_secret
+                  description: client_secret is missing""";
+            case "ipfBaseError" -> """
+                required:
+                  - message
+                type: object
+                properties:
+                  error_id:
+                    type: string
+                    description: Identifies the request that this response belongs to. This should be the same id as the one sent in the AF-TrackingId header.
+                  message:
+                    type: string
+                    description: A message describing the error in a way that is usable for the caller and provide help on how they should solve it.
+                  cause:
+                    type: object
+                    properties:
+                      system:
+                        type: string
+                        description: Name or identity of the system or component where the error occured.
+                      code:
+                        type: string
+                        description: Optional error or status code from the original system.
+                      message:
+                        type: string
+                        description: The original error message from the original system.
+                      error:
+                        type: object
+                        description: The original error from the original system. This field is intended to be used as an extension point and can contain any JSON type
+                    description: Optional information about the cause of the error. This can be information from the backend system.
+                description: A base definition for error messages on the IPF platform. All APIs SHOULD conform to this definition. This definition can be extended if needed, either by subclassing and adding extra fields/structures or by adding additional information in the cause.error field.
+                example:
+                  error_id: Same value as AF-TrackingId
+                  message: General error message describing the problem.
+                  cause:
+                    system: System that generated the error
+                    code: Error code from the original system
+                    message: Error text from the original system
+                    error:
+                      example: Original error details""";
+            default -> throw error("Unknown schema: " + name);
+        };
+    }
+    static void requireComponent(Map<String, String> needed, String kind, String name) {
+        String key = kind + "/" + name;
+        if (needed.containsKey(key)) return;
+        String body = switch (kind) {
+            case "parameters" -> parameter(name);
+            case "headers" -> header(name);
+            case "schemas" -> schema(name);
+            default -> response(name);
+        };
+        needed.put(key, body);
+        if (kind.equals("responses")) {
+            requireComponent(needed, "schemas", name.equals("401") ? "ipfSimpleError" : "ipfBaseError");
+            if (!name.equals("401")) for (String h : new TreeSet<>(HEADERS)) requireComponent(needed, "headers", h);
+        }
+    }
+    record Block(int start, int end, int indent, String value) {}
+    static int blockEnd(List<String> lines, int start, int indentation) {
+        for (int i = start + 1; i < lines.size(); i++)
+            if (!insignificant(lines.get(i)) && indent(lines.get(i)) <= indentation) return i;
+        return lines.size();
+    }
+    static Map<String, Block> children(List<String> lines, int start, int end, int parentIndent) {
+        Map<String, Block> result = new LinkedHashMap<>();
+        Integer childIndent = null;
+        for (int i = start; i < end;) {
+            if (insignificant(lines.get(i))) { i++; continue; }
+            Field f = field(lines.get(i));
+            if (f == null || f.sequence || f.indent <= parentIndent) throw error("Use block mappings for components (line " + (i + 1) + ").");
+            if (childIndent == null) childIndent = f.indent;
+            if (f.indent != childIndent) throw error("Inconsistent components indentation at line " + (i + 1));
+            int limit = Math.min(end, blockEnd(lines, i, f.indent));
+            if (result.put(f.key, new Block(i, limit, f.indent, f.value)) != null) throw error("Duplicate component key: " + f.key);
+            i = limit;
+        }
+        return result;
+    }
+    static List<String> canonical(List<String> lines) {
+        // Conservative equality: ignore blank/comment lines and common indentation.
+        // Do not guess equivalence of reordered fields, aliases or flow syntax.
+        List<String> nonempty = lines.stream().filter(s -> !insignificant(s)).toList();
+        int base = nonempty.stream().mapToInt(InlineIpfTemplates::indent).min().orElse(0);
+        return nonempty.stream().map(s -> s.substring(base).stripTrailing()).toList();
+    }
+    static String mergeComponents(String input, Map<String, String> needed, String newline, List<String> changes) {
+        if (needed.isEmpty()) return input;
+        List<String> lines = new ArrayList<>(Arrays.asList(input.split("\\r?\\n", -1)));
+        Block root = null;
+        int scalar = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (insignificant(line)) continue;
+            int ind = indent(line);
+            if (scalar >= 0 && ind > scalar) continue;
+            scalar = -1;
+            Field f = field(i == 0 ? line.replaceFirst("^\\ufeff", "") : line);
+            if (f != null && blockScalar(f.value)) scalar = f.indent;
+            if (f != null && !f.sequence && f.indent == 0 && f.key.equals("components")) {
+                if (root != null) throw error("Duplicate components section.");
+                root = new Block(i, blockEnd(lines, i, 0), 0, f.value);
+            }
+        }
+        Map<String, Block> sections = root == null || root.value.equals("{}") ? Map.of() : children(lines, root.start + 1, root.end, 0);
+        if (root != null && !root.value.isEmpty() && !root.value.equals("{}")) throw error("components must be a block mapping or {}.");
+        Map<String, List<String>> additions = new LinkedHashMap<>();
+        for (var entry : needed.entrySet()) {
+            String[] parts = entry.getKey().split("/", 2);
+            String section = parts[0], sourceName = parts[1];
+            String name = section.equals("responses") ? responseName(sourceName) : sourceName;
+            Block group = sections.get(section);
+            if (group != null && !group.value.isEmpty() && !group.value.equals("{}")) throw error("components." + section + " must be a block mapping or {}.");
+            Map<String, Block> existing = group == null || group.value.equals("{}") ? Map.of() : children(lines, group.start + 1, group.end, group.indent);
+            Block found = existing.get(name);
+            if (found != null) {
+                List<String> actual = new ArrayList<>();
+                if (!found.value.isEmpty()) actual.add(found.value);
+                actual.addAll(lines.subList(found.start + 1, found.end));
+                if (!canonical(actual).equals(canonical(Arrays.asList(entry.getValue().split("\n")))))
+                    throw error("Component conflict: components." + section + "." + name + ". Existing definition differs or cannot be proven identical; nothing was overwritten.");
+                continue;
+            }
+            int entryIndent = !existing.isEmpty() ? existing.values().iterator().next().indent : group != null ? group.indent + 2 : sections.isEmpty() ? 4 : sections.values().iterator().next().indent + 2;
+            List<String> block = additions.computeIfAbsent(section, k -> new ArrayList<>());
+            block.add(" ".repeat(entryIndent) + name + ":");
+            for (String s : entry.getValue().split("\n")) block.add(" ".repeat(entryIndent + 2) + s);
+            changes.add("Added components." + section + "." + name);
+        }
+        TreeMap<Integer, List<String>> insertions = new TreeMap<>(Comparator.reverseOrder());
+        if (root == null) {
+            int position = lines.size();
+            while (position > 0 && (lines.get(position - 1).isBlank() || lines.get(position - 1).strip().equals("..."))) position--;
+            List<String> block = new ArrayList<>(List.of("components:"));
+            for (String section : List.of("schemas", "parameters", "headers", "responses")) if (additions.containsKey(section)) {
+                block.add("  " + section + ":"); block.addAll(additions.get(section));
+            }
+            if (position > 0 && !lines.get(position - 1).isEmpty()) block.addFirst("");
+            lines.addAll(position, block);
+        } else {
+            if (root.value.equals("{}")) lines.set(root.start, "components:" + commentSuffix(lines.get(root.start)));
+            for (var entry : additions.entrySet()) {
+                Block group = sections.get(entry.getKey());
+                int position = group == null ? root.end : group.start + 1;
+                if (group == null) while (position > root.start + 1 && lines.get(position - 1).isBlank()) position--;
+                List<String> block = insertions.computeIfAbsent(position, k -> new ArrayList<>());
+                if (group == null) block.add(" ".repeat(sections.isEmpty() ? 2 : sections.values().iterator().next().indent) + entry.getKey() + ":");
+                else if (group.value.equals("{}")) lines.set(group.start, " ".repeat(group.indent) + entry.getKey() + ":" + commentSuffix(lines.get(group.start)));
+                block.addAll(entry.getValue());
+            }
+            for (var insertion : insertions.entrySet()) lines.addAll(insertion.getKey(), insertion.getValue());
+        }
+        String result = String.join(newline, lines);
+        return result;
+    }
+    static String commentSuffix(String line) { Field f = field(line); return f.comment.isEmpty() ? "" : " " + f.comment; }
 
     static int indent(String line) {
         int i = 0;
@@ -188,6 +364,7 @@ public class InlineIpfTemplates {
         List<Frame> stack = new ArrayList<>();
         Map<String, Frame> fields = new HashMap<>();
         List<Site> sites = new ArrayList<>();
+        Map<String, String> needed = new LinkedHashMap<>();
         int scalarIndent = -1;
         boolean versionSeen = false;
         boolean documentStarted = false;
@@ -240,6 +417,14 @@ public class InlineIpfTemplates {
                 if (previous != null) throw error("Duplicate block mapping key '" + f.key + "' at line " + (i + 1));
             }
             if (f.key.equals("$ref")) {
+                boolean apiSchema = !stack.isEmpty() && stack.getLast().key.equals("schema")
+                    && (stack.getFirst().key.equals("paths") || stack.size() > 1 && stack.getFirst().key.equals("components") && stack.get(1).key.equals("responses"))
+                    && stack.stream().noneMatch(x -> Set.of("example", "examples", "default").contains(x.key) || x.key.startsWith("x-"));
+                if (apiSchema) {
+                    String local = unquote(f.value);
+                    for (String schemaName : List.of("ipfBaseError", "ipfSimpleError"))
+                        if (local.equals("#/components/schemas/" + schemaName)) requireComponent(needed, "schemas", schemaName);
+                }
                 if (!f.sequence && !stack.isEmpty() && stack.getLast().key.equals("parameters") && f.value.contains("ipf-api-common-oas"))
                     throw error("Put the parameter reference on the same line as the sequence dash (line " + (i + 1) + ").");
                 Site selected = site(f, stack, i);
@@ -262,13 +447,9 @@ public class InlineIpfTemplates {
         List<String> changes = new ArrayList<>();
         for (Site site : sites) {
             siblings(lines, site);
-            String template = switch (site.kind) {
-                case "parameters" -> parameter(site.name);
-                case "headers" -> header(site.name);
-                default -> response(site.name);
-            };
-            // Emit schema references even when their definitions will be added
-            // manually later. This transformation never creates schemas.
+            requireComponent(needed, site.kind, site.name);
+            String componentName = site.kind.equals("responses") ? responseName(site.name) : site.name;
+            String template = "$ref: '#/components/" + site.kind + "/" + componentName + "'";
             List<String> inserted = new ArrayList<>();
             if (!site.comment.isEmpty()) inserted.add(" ".repeat(site.indent) + site.comment);
             String[] block = template.split("\n");
@@ -276,14 +457,15 @@ public class InlineIpfTemplates {
             replacements.put(site.line, String.join(newline, inserted));
             changes.add("Line " + (site.line + 1) + ": " + site.reference);
         }
-        if (replacements.isEmpty()) return new Result(input, List.of());
         List<String> output = new ArrayList<>(lines);
         for (var entry : replacements.entrySet()) output.set(entry.getKey(), entry.getValue());
-        return new Result(String.join(newline, output), List.copyOf(changes));
+        String result = mergeComponents(String.join(newline, output), needed, newline, changes);
+        return new Result(result, List.copyOf(changes));
     }
 
     static void templates() {
         System.out.println("Template profile " + VERSION);
+        for (String name : List.of("ipfBaseError", "ipfSimpleError")) System.out.println("\n# Schema: " + name + "\n" + schema(name));
         for (String name : new TreeSet<>(PARAMS)) System.out.println("\n# Parameter: " + name + "\n" + parameter(name));
         for (String name : new TreeSet<>(HEADERS)) System.out.println("\n# Response header: " + name + "\n" + header(name));
         for (String code : new TreeSet<>(RESPONSES)) {
@@ -318,7 +500,7 @@ public class InlineIpfTemplates {
         if (!dry && output != null && Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw error("Output already exists: " + output);
         Result result = transform(Files.readString(input, StandardCharsets.UTF_8));
         if (!dry) Files.writeString(output, result.text, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
-        System.out.printf("%s: %d reference(s) replaced.%n", dry ? "Dry run" : "Completed", result.changes.size());
+        System.out.printf("%s: %d change(s).%n", dry ? "Dry run" : "Completed", result.changes.size());
         for (String change : result.changes) System.out.println("  " + change);
     }
     public static void main(String[] args) {

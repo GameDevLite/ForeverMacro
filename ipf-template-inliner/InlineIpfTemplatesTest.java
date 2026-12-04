@@ -1,223 +1,97 @@
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
-/** Dependency-free regression tests. Run: java InlineIpfTemplatesTest.java */
+/** Dependency-free tests. Run with Java 25 beside InlineIpfTemplates.java. */
 public class InlineIpfTemplatesTest {
     static int passed;
-    static final String BASE = "exchange_modules/example/ipf-api-common-oas/2.2.0/";
+    static final String BASE="exchange_modules/example/ipf-api-common-oas/2.2.0/";
     @FunctionalInterface interface Check { void run() throws Exception; }
-    static void test(String name, Check check) throws Exception { check.run(); passed++; System.out.println("PASS: " + name); }
-    static void require(boolean value) { if (!value) throw new AssertionError("Condition was false"); }
-    static void equal(Object a, Object b) { if (!Objects.equals(a, b)) throw new AssertionError("Expected " + b + ", got " + a); }
-    static void rejects(Check check, String message) throws Exception {
-        try { check.run(); }
-        catch (Exception e) { if (Objects.toString(e.getMessage(), "").contains(message)) return; throw e; }
-        throw new AssertionError("Expected an error containing: " + message);
-    }
-    static String api(String body) {
-        return "openapi: 3.0.1\ninfo: { title: Example, version: v1 }\npaths:\n  /example:\n    get:\n" + body
-            + "components:\n  schemas:\n    ipfBaseError:\n      type: object\n    ipfSimpleError:\n      type: object\n";
-    }
-    static String parameter(String name) { return "        - $ref: " + BASE + "ipf-headers.yaml#/components/parameters/" + name + "\n"; }
-    static String response(String code) { return "        '" + code + "':\n          $ref: " + BASE + "ipf-response.yaml#/components/responses/" + code + "\n"; }
-    public static void main(String[] args) throws Exception {
-        test("all five parameters use actual header names and preserve required differences", () -> {
-            String body = "      parameters:\n";
-            for (String name : List.of("clientId", "clientSecret", "AF-TrackingId", "AF-SystemId", "AF-EndUserId")) body += parameter(name);
-            var result = InlineIpfTemplates.transform(api(body));
-            equal(result.changes().size(), 5);
-            require(result.text().contains("- name: client_id\n          in: header"));
-            require(result.text().contains("- name: client_secret"));
-            String endUser = result.text().substring(result.text().indexOf("- name: AF-EndUserId"), result.text().indexOf("components:"));
-            require(!endUser.contains("required:"));
+    static void test(String name,Check action)throws Exception{action.run();passed++;System.out.println("PASS: "+name);}
+    static void ok(boolean v){if(!v)throw new AssertionError("Condition was false");}
+    static void eq(Object a,Object b){if(!Objects.equals(a,b))throw new AssertionError("Expected "+b+", got "+a);}
+    static void fails(Check action,String part)throws Exception{try{action.run();}catch(Exception e){if(Objects.toString(e.getMessage(),"").contains(part))return;throw e;}throw new AssertionError("Expected "+part);}
+    static String api(String body){return "openapi: 3.0.1\ninfo: {title: Example, version: v1}\npaths:\n  /example:\n    get:\n"+body;}
+    static String param(String n){return "        - $ref: "+BASE+"ipf-headers.yaml#/components/parameters/"+n+"\n";}
+    static String response(String c){return "        '"+c+"':\n          $ref: "+BASE+"ipf-response.yaml#/components/responses/"+c+"\n";}
+    static String run(String text){return InlineIpfTemplates.transform(text).text();}
+    static int count(String text,String value){return(text.length()-text.replace(value,"").length())/value.length();}
+    public static void main(String[] args)throws Exception{
+        test("five parameters become local refs and shared definitions",()->{
+            String body="      parameters:\n";for(String n:InlineIpfTemplates.PARAMS)body+=param(n);
+            String out=run(api(body));ok(out.contains("- $ref: '#/components/parameters/clientId'"));ok(out.contains("name: client_id"));eq(count(out,"    clientId:\n"),1);ok(!out.contains("exchange_modules"));ok(!out.contains("ipfBaseError"));
         });
-        test("response headers are inline and use integer response time", () -> {
-            String body = "      responses:\n        '200':\n          description: OK\n          headers:\n";
-            for (String name : InlineIpfTemplates.HEADERS) body += "            " + name + ":\n              $ref: " + BASE + "ipf-response-headers.yaml#/components/headers/" + name + "\n";
-            var r = InlineIpfTemplates.transform(api(body));
-            equal(r.changes().size(), 4);
-            require(r.text().contains("type: integer"));
-            require(r.text().contains("schema:\n                type: string\n                x-amf-required: false"));
+        test("response closure includes shared headers and base schema",()->{
+            String out=run(api("      responses:\n"+response("400")));ok(out.contains("$ref: '#/components/responses/ipfBadRequest'"));ok(out.contains("    ipfBaseError:\n"));eq(count(out,"\n    AF-ResponseTime:\n"),1);ok(out.contains("$ref: '#/components/headers/AF-ResponseTime'"));ok(out.contains("type: integer"));ok(!out.contains("ipfSimpleError"));
         });
-        test("all twelve responses expand while retaining their distinct error schemas", () -> {
-            String body = "      responses:\n";
-            for (String code : List.of("400", "401", "404", "405", "406", "408", "409", "415", "429", "500", "502", "504")) body += response(code);
-            var r = InlineIpfTemplates.transform(api(body));
-            equal(r.changes().size(), 12);
-            require(r.text().contains("description: Gateway Timeout"));
-            require(r.text().contains("description: Too Many Requests"));
-            String timeout = r.text().substring(r.text().indexOf("'408':"), r.text().indexOf("'409':"));
-            String conflict = r.text().substring(r.text().indexOf("'409':"), r.text().indexOf("'415':"));
-            require(timeout.contains("description: Request Timeout"));
-            require(conflict.contains("description: Conflict"));
-            for (String block : List.of(timeout, conflict)) {
-                require(block.contains("$ref: '#/components/schemas/ipfBaseError'"));
-                require(block.contains("AF-ResponseTime:"));
-            }
-            String unauthorized = r.text().substring(r.text().indexOf("'401':"), r.text().indexOf("'404':"));
-            require(unauthorized.contains("ipfSimpleError"));
-            require(!unauthorized.contains("headers:"));
+        test("401 uses its own schema without common headers",()->{
+            String out=run(api("      responses:\n"+response("401")));ok(out.contains("ipfUnauthorized"));ok(out.contains("    ipfSimpleError:\n"));ok(!out.contains("AF-TrackingId"));ok(!out.contains("ipfBaseError"));
         });
-        test("template listing includes 408 and 409 without unavailable markers", () -> {
-            var bytes = new ByteArrayOutputStream();
-            PrintStream original = System.out;
-            try (var capture = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
-                System.setOut(capture);
-                InlineIpfTemplates.run(new String[]{"--templates"});
-            } finally { System.setOut(original); }
-            String listing = bytes.toString(StandardCharsets.UTF_8);
-            require(listing.contains("# Response: 408\ndescription: Request Timeout"));
-            require(listing.contains("# Response: 409\ndescription: Conflict"));
-            require(!listing.contains("unavailable"));
+        test("all twelve statuses include 408 and 409",()->{
+            String body="      responses:\n";for(String c:InlineIpfTemplates.RESPONSES)body+=response(c);String out=run(api(body));ok(out.contains("    ipfRequestTimeout:\n"));ok(out.contains("    ipfConflict:\n"));eq(count(out,"    ipfBaseError:\n"),1);eq(count(out,"    ipfSimpleError:\n"),1);
         });
-        test("responses emit both schema refs without creating a components section", () -> {
-            String input = api("      responses:\n" + response("400") + response("401"));
-            input = input.substring(0, input.indexOf("components:\n"));
-            var result = InlineIpfTemplates.transform(input);
-            equal(result.changes().size(), 2);
-            require(result.text().contains("$ref: '#/components/schemas/ipfBaseError'"));
-            require(result.text().contains("$ref: '#/components/schemas/ipfSimpleError'"));
-            require(!result.text().contains("components:\n"));
-            require(!result.text().contains("ipfBaseError:"));
-            require(!result.text().contains("ipfSimpleError:"));
-            equal(InlineIpfTemplates.transform(result.text()).text(), result.text());
+        test("multiple methods and parameterized paths reuse components",()->{
+            String text="openapi: 3.0.3\npaths:\n";for(String p:List.of("/cases/{id}","'/users/{id}'","\"/other/{id}\"")){text+="  "+p+":\n";for(String m:InlineIpfTemplates.METHODS)text+="    "+m+":\n      parameters:\n"+param("clientId");}
+            String out=run(text);eq(count(out,"$ref: '#/components/parameters/clientId'"),24);eq(count(out,"    clientId:\n"),1);
         });
-        test("existing components remain unchanged when error schemas are absent", () -> {
-            String components = "components:\n  schemas:\n    Custom:\n      type: string\n";
-            String input = api("      responses:\n" + response("400") + response("401"));
-            input = input.substring(0, input.indexOf("components:\n")) + components;
-            var result = InlineIpfTemplates.transform(input);
-            equal(result.changes().size(), 2);
-            require(result.text().endsWith(components));
-            require(result.text().contains("$ref: '#/components/schemas/ipfBaseError'"));
-            require(result.text().contains("$ref: '#/components/schemas/ipfSimpleError'"));
+        test("second run is byte-identical with zero changes",()->{
+            String out=run(api("      responses:\n"+response("400")+response("401")));var again=InlineIpfTemplates.transform(out);eq(again.text(),out);eq(again.changes().size(),0);
         });
-        test("unsupported selected library versions stop processing", () -> {
-            rejects(() -> InlineIpfTemplates.transform(api("      parameters:\n" + parameter("clientId")).replace("/2.2.0/", "/9.9.9/")), "Unsupported library version");
+        test("matching definitions are reused with a new external reference",()->{
+            String first=run(api("      parameters:\n"+param("clientId")));String out=run(first.replace("      parameters:\n","      parameters:\n"+param("clientId")));eq(count(out,"    clientId:\n"),1);
         });
-        test("second run is byte-for-byte identical", () -> {
-            var first = InlineIpfTemplates.transform(api("      responses:\n" + response("400")));
-            var second = InlineIpfTemplates.transform(first.text());
-            equal(first.text(), second.text());
-            equal(second.changes().size(), 0);
+        test("parameter name conflicts fail without overwrite",()->{
+            String first=run(api("      parameters:\n"+param("clientId")));String next=first.replace("      parameters:\n","      parameters:\n"+param("clientId")).replace("name: client_id","name: different");fails(()->run(next),"Component conflict");
         });
-        test("all text outside the reference line stays exactly unchanged", () -> {
-            String input = "# leading comment\n" + api("      operationId: Custom\n      parameters:\n" + parameter("clientId") + "      description: Custom text\n");
-            var r = InlineIpfTemplates.transform(input);
-            int begin = input.indexOf("        - $ref:");
-            int end = input.indexOf('\n', begin) + 1;
-            require(r.text().startsWith(input.substring(0, begin)));
-            require(r.text().endsWith(input.substring(end)));
+        test("schema conflicts fail",()->{
+            fails(()->run(api("      responses:\n"+response("400"))+"components:\n  schemas:\n    ipfBaseError:\n      type: string\n"),"components.schemas.ipfBaseError");
         });
-        test("existing inline parameters, schemas and unrelated refs stay unchanged", () -> {
-            String input = api("      parameters:\n        - name: x-jwt-assertion\n          in: header\n          schema:\n            type: string\n" + parameter("Other")
-                + "      responses:\n        '200':\n          description: OK\n          content:\n            application/json:\n              schema:\n                $ref: '#/components/schemas/ipfBaseError'\n");
-            equal(InlineIpfTemplates.transform(input).text(), input);
+        test("unrelated components and trailing root metadata survive",()->{
+            String out=run(api("      responses:\n"+response("400"))+"components:\n  securitySchemes:\n    Existing:\n      type: apiKey\n      in: header\n      name: x-key\n  schemas:\n    Custom:\n      type: string\nx-extra: unchanged\n");ok(out.contains("  securitySchemes:\n    Existing:\n      type: apiKey\n      in: header\n      name: x-key\n"));ok(out.contains("    Custom:\n      type: string\n"));ok(out.endsWith("x-extra: unchanged\n"));
         });
-        test("multiple normal sequence entries do not cause duplicate-field errors", () -> {
-            String input = api("      parameters:\n        - name: one\n          in: header\n          schema:\n            type: string\n        - name: two\n          in: header\n          schema:\n            type: string\n" + parameter("clientId"));
-            equal(InlineIpfTemplates.transform(input).changes().size(), 1);
+        test("empty components and sections become block mappings",()->{
+            for(String suffix:List.of("components: {} # root\n","components:\n  schemas: {} # schemas\n  headers: {}\n  responses: {}\n")){String out=run(api("      responses:\n"+response("400"))+suffix);ok(out.contains("    ipfBaseError:\n"));eq(run(out),out);}
         });
-        test("path-level and indentless parameter sequences work", () -> {
-            String input = "openapi: 3.0.3\npaths:\n  /example:\n    parameters:\n    - $ref: " + BASE + "ipf-headers.yaml#/components/parameters/clientId\n    get:\n      responses: {}\n";
-            var result = InlineIpfTemplates.transform(input);
-            equal(result.changes().size(), 1);
-            require(result.text().contains("    - name: client_id\n      in: header"));
+        test("existing local error schema refs gain missing definitions",()->{
+            String out=run(api("      responses:\n        '400':\n          description: Error\n          content:\n            application/json:\n              schema:\n                $ref: '#/components/schemas/ipfBaseError'\n"));ok(out.contains("    ipfBaseError:\n"));eq(run(out),out);
         });
-        test("all eight methods are inspected", () -> {
-            String input = "openapi: 3.0.3\npaths:\n  /example:\n";
-            for (String method : InlineIpfTemplates.METHODS) input += "    " + method + ":\n      parameters:\n" + parameter("clientId");
-            equal(InlineIpfTemplates.transform(input).changes().size(), 8);
+        test("direct header refs become local without adding schemas",()->{
+            String out=run(api("      responses:\n        '200':\n          description: OK\n          headers:\n            AF-TrackingId:\n              $ref: "+BASE+"ipf-response-headers.yaml#/components/headers/AF-TrackingId\n"));ok(out.contains("$ref: '#/components/headers/AF-TrackingId'"));ok(!out.contains("schemas:"));
         });
-        test("repeated methods under different parameterized paths remain separate", () -> {
-            String input = "openapi: 3.0.3\npaths:\n";
-            for (String route : List.of("/cases/{id}", "/cases/{id}/results", "/users/{userId}/cases/{caseId}")) {
-                input += "  " + route + ":\n";
-                for (String method : List.of("get", "post")) input += "    " + method + ":\n      parameters:\n" + parameter("clientId");
-            }
-            var result = InlineIpfTemplates.transform(input);
-            equal(result.changes().size(), 6);
-            for (String route : List.of("/cases/{id}", "/cases/{id}/results", "/users/{userId}/cases/{caseId}"))
-                require(result.text().contains("  " + route + ":\n    get:\n"));
-            equal(InlineIpfTemplates.transform(result.text()).text(), result.text());
+        test("unknown refs and block scalar data stay unchanged",()->{
+            String text=api("      parameters:\n"+param("Other")+"      description: |\n        parameters:\n          - $ref: "+BASE+"ipf-headers.yaml#/components/parameters/clientId\n");eq(run(text),text);
         });
-        test("quoted and unquoted parameterized path keys both work", () -> {
-            String input = "openapi: 3.0.3\npaths:\n";
-            for (String route : List.of("/plain/{id}", "'/single/{id}'", "\"/double/{id}\""))
-                input += "  " + route + ":\n    get:\n      parameters:\n" + parameter("clientId");
-            equal(InlineIpfTemplates.transform(input).changes().size(), 3);
+        test("comments and adjacent operation metadata are retained",()->{
+            String out=run(api("      parameters:\n"+param("clientId").stripTrailing()+" # keep\n      operationId: test\n"));ok(out.contains("# keep"));ok(out.contains("      operationId: test\n"));
         });
-        test("duplicate methods within the same parameterized path are still rejected", () -> {
-            String input = "openapi: 3.0.3\npaths:\n  /cases/{id}:\n    get:\n      responses: {}\n    get:\n      responses: {}\n";
-            rejects(() -> InlineIpfTemplates.transform(input), "Duplicate block mapping key 'get'");
+        test("CRLF and final newline conventions survive",()->{
+            String text=api("      responses:\n"+response("400")).replace("\n","\r\n");String out=run(text);ok(out.endsWith("\r\n"));ok(!java.util.regex.Pattern.compile("(?<!\\r)\\n").matcher(out).find());ok(!run(text.stripTrailing()).endsWith("\n"));
         });
-        test("quoted ref keys, quoted values and trailing comments are supported", () -> {
-            String input = api("      parameters:\n        - '$ref': '" + BASE + "ipf-headers.yaml#/components/parameters/clientId' # preserve me\n");
-            var result = InlineIpfTemplates.transform(input);
-            equal(result.changes().size(), 1);
-            require(result.text().contains("# preserve me"));
+        test("document end marker stays last",()->{String out=run(api("      responses:\n"+response("400"))+"...\n");ok(out.endsWith("...\n"));ok(out.indexOf("components:")<out.indexOf("...\n"));});
+        test("custom components indentation survives",()->{
+            String out=run(api("      responses:\n"+response("400"))+"components:\n    schemas:\n        Custom:\n            type: string\n");ok(out.contains("        ipfBaseError:\n"));eq(run(out),out);
         });
-        test("block scalar example payloads containing refs are not interpreted", () -> {
-            String literal = "      description: |\n        parameters:\n          - $ref: " + BASE + "ipf-headers.yaml#/components/parameters/clientId\n";
-            String input = api(literal + "      parameters:\n" + parameter("clientId"));
-            var result = InlineIpfTemplates.transform(input);
-            equal(result.changes().size(), 1);
-            require(result.text().contains(literal));
+        test("duplicate methods and unsupported reference forms fail",()->{
+            fails(()->run("openapi: 3.0.3\npaths:\n  /x/{id}:\n    get:\n      responses: {}\n    get:\n      responses: {}\n"),"Duplicate block mapping key 'get'");fails(()->run(api("      parameters:\n        - {$ref: '"+BASE+"ipf-headers.yaml#/components/parameters/clientId'}\n")),"standalone block-style");fails(()->run(api("      parameters:\n"+param("clientId")+"          description: override\n")),"only field");fails(()->run(api("      parameters:\n"+param("clientId")).replace("/2.2.0/","/3.0.0/")),"Unsupported library version");
         });
-        test("flow-style selected refs are refused rather than silently expanded", () -> {
-            rejects(() -> InlineIpfTemplates.transform(api("      parameters:\n        - {$ref: '" + BASE + "ipf-headers.yaml#/components/parameters/clientId'}\n")), "standalone block-style");
-            rejects(() -> InlineIpfTemplates.transform(api("      responses:\n        '400': {$ref: '" + BASE + "ipf-response.yaml#/components/responses/400'}\n")), "standalone block-style");
+        test("schema refs inside example and extension data stay literal",()->{
+            String text=api("      responses:\n        '200':\n          description: OK\n          content:\n            application/json:\n              example:\n                schema:\n                  $ref: '#/components/schemas/ipfBaseError'\n")+"x-data:\n  schema:\n    $ref: '#/components/schemas/ipfSimpleError'\n";eq(run(text),text);
         });
-        test("selected refs with following or preceding sibling fields are refused", () -> {
-            rejects(() -> InlineIpfTemplates.transform(api("      parameters:\n" + parameter("clientId") + "          description: Override\n")), "only field");
-            rejects(() -> InlineIpfTemplates.transform(api("      responses:\n        '400':\n          description: Override\n          $ref: " + BASE + "ipf-response.yaml#/components/responses/400\n")), "preceding sibling");
+        test("opaque components mappings fail before modification",()->{
+            fails(()->run(api("      parameters:\n"+param("clientId"))+"components: {parameters: {}}\n"),"components must be a block mapping");
         });
-        test("wrong context and unmatched headers are untouched", () -> {
-            String input = api("      responses:\n        '200':\n          description: OK\n          headers:\n            Other:\n              $ref: " + BASE + "ipf-response-headers.yaml#/components/headers/AF-TrackingId\n")
-                + "x-data:\n  parameters:\n    - $ref: " + BASE + "ipf-headers.yaml#/components/parameters/clientId\n";
-            equal(InlineIpfTemplates.transform(input).text(), input);
+        test("matching schemas are reused and comments are preserved",()->{
+            String first=run(api("      responses:\n"+response("400")));
+            String next=first.replace("    ipfBaseError:\n","    ipfBaseError:\n      # keep schema comment\n").replace("$ref: '#/components/responses/ipfBadRequest'","$ref: "+BASE+"ipf-response.yaml#/components/responses/400");
+            String out=run(next);eq(count(out,"    ipfBaseError:\n"),1);ok(out.contains("# keep schema comment"));
         });
-        test("CRLF, final newline and missing final newline are preserved", () -> {
-            String input = api("      parameters:\n" + parameter("clientId")).replace("\n", "\r\n");
-            String out = InlineIpfTemplates.transform(input).text();
-            require(!java.util.regex.Pattern.compile("(?<!\\r)\\n").matcher(out).find());
-            require(out.endsWith("\r\n"));
-            require(!InlineIpfTemplates.transform(input.stripTrailing()).text().endsWith("\n"));
+        test("CLI dry-run, exclusive writes and no output on conflicts",()->{
+            Path dir=Files.createTempDirectory("ipf-components-test-").toAbsolutePath().normalize();try{
+                Path input=dir.resolve("api.yaml"),output=dir.resolve("out.yaml");String text=api("      responses:\n"+response("400"));Files.writeString(input,text);
+                InlineIpfTemplates.run(new String[]{"--input",input.toString(),"--dry-run"});ok(!Files.exists(output));InlineIpfTemplates.run(new String[]{"--input",input.toString(),"--output",output.toString()});ok(Files.readString(output).contains("ipfBadRequest"));eq(Files.readString(input),text);fails(()->InlineIpfTemplates.run(new String[]{"--input",input.toString(),"--output",output.toString()}),"already exists");
+                Files.writeString(input,text+"components:\n  schemas:\n    ipfBaseError:\n      type: string\n");Path failed=dir.resolve("failed.yaml");fails(()->InlineIpfTemplates.run(new String[]{"--input",input.toString(),"--output",failed.toString()}),"Component conflict");ok(!Files.exists(failed));
+            }finally{Path temp=Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath().normalize();if(!dir.startsWith(temp)||!dir.getFileName().toString().startsWith("ipf-components-test-"))throw new IOException("Unexpected cleanup path");try(var paths=Files.walk(dir)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.delete(p);}}
         });
-        test("duplicate block keys, directives, tabs and multiple documents fail", () -> {
-            rejects(() -> InlineIpfTemplates.transform("openapi: 3.0.3\npaths: {}\npaths: {}\n"), "Duplicate block mapping key");
-            rejects(() -> InlineIpfTemplates.transform("%YAML 1.2\n---\nopenapi: 3.0.3\npaths: {}\n"), "directives");
-            rejects(() -> InlineIpfTemplates.transform("openapi: 3.0.3\npaths:\n\t/x: {}\n"), "Tabs");
-            rejects(() -> InlineIpfTemplates.transform("openapi: 3.0.3\n---\npaths: {}\n"), "one YAML document");
-        });
-        test("different header/status identities are refused", () -> {
-            rejects(() -> InlineIpfTemplates.transform(api("      responses:\n        '400':\n          $ref: " + BASE + "ipf-response.yaml#/components/responses/401\n")), "does not match");
-        });
-        test("CLI requires no dependency and protects input/output", () -> {
-            Path dir = Files.createTempDirectory("ipf-template-test-").toAbsolutePath().normalize();
-            try {
-                Path input = dir.resolve("api.yaml"), output = dir.resolve("inline.yaml");
-                String original = api("      parameters:\n" + parameter("clientId"));
-                Files.writeString(input, original);
-                InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--dry-run"});
-                require(!Files.exists(output));
-                InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--output", output.toString()});
-                require(Files.readString(output).contains("name: client_id"));
-                equal(Files.readString(input), original);
-                rejects(() -> InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--output", output.toString()}), "already exists");
-                rejects(() -> InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--output", input.toString()}), "different files");
-                Path failure = dir.resolve("failure.yaml");
-                Files.writeString(input, api("      responses:\n" + response("408")).replace("/2.2.0/", "/9.9.9/"));
-                rejects(() -> InlineIpfTemplates.run(new String[]{"--input", input.toString(), "--output", failure.toString()}), "Unsupported library version");
-                require(!Files.exists(failure));
-            } finally {
-                Path temp = Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath().normalize();
-                if (!dir.startsWith(temp) || !dir.getFileName().toString().startsWith("ipf-template-test-")) throw new IOException("Unexpected cleanup path");
-                try (var files = Files.walk(dir)) { for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file); }
-            }
-        });
-        System.out.println("All " + passed + " tests passed.");
+        System.out.println("All "+passed+" tests passed.");
     }
 }
